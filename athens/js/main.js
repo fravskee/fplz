@@ -13,6 +13,7 @@ import { buildPeople, people, named } from './people.js';
 import { ENTRIES, WALKS, WHISPERS } from './content.js';
 import { NPC } from './dialogue.js';
 import { step, findRoute, ARRIVE } from './nav.js';
+import { buildLods, personLods, tickLods } from './lod.js';
 import { audio } from './audio.js';
 import * as UI from './hud.js';
 const { hud } = UI;
@@ -49,8 +50,8 @@ const pause = () => new Promise(r => setTimeout(r, 0));
 async function build(progress) {
   Q = { ...level() }; renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping;
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(66, 1, 0.08, 26000); cam.rotation.order = 'YXZ'; cam.layers.enable(1); post = new Post(renderer, Q);
-  const S = [['Surveying the hills', () => initTerrain(pause)], ['Mixing the light', () => { makeEnv(renderer); initSky(scene, Q); }], ['Laying out the ground', () => buildTerrain(scene, patch, { grass: TEX.grass(), dirt: TEX.dirt(), rock: TEX.rock() })], ['Raising the Acropolis', () => buildAcropolis(scene)], ['Opening the Agora', () => buildAgora(scene)], ['Building houses and walls', () => buildCity(scene, Q)], ['Waking the people', () => buildPeople(scene, Q.dens)], ['Focusing the glasses', () => { extras(); lampPool(); }]];
-  const T = [0.05, 0.26, 0.3, 0.36, 0.62, 0.74, 0.88, 0.96]; for (let i = 0; i < S.length; i++) { progress(T[i], S[i][0]); await pause(); await S[i][1](); } setHour(state.hour); resize(); progress(1, '');
+  const S = [['Surveying the hills', () => initTerrain(pause)], ['Mixing the light', () => { makeEnv(renderer); initSky(scene, Q); }], ['Laying out the ground', () => buildTerrain(scene, patch, { grass: TEX.grass(), dirt: TEX.dirt(), rock: TEX.rock() })], ['Raising the Acropolis', () => buildAcropolis(scene)], ['Opening the Agora', () => buildAgora(scene)], ['Building houses and walls', () => buildCity(scene, Q)], ['Waking the people', () => buildPeople(scene, Q.dens)], ['Setting the distances', async () => { await buildLods(scene, pause); personLods(people); }], ['Focusing the glasses', () => { extras(); lampPool(); }]];
+  const T = [0.05, 0.22, 0.26, 0.32, 0.54, 0.64, 0.76, 0.84, 0.97]; for (let i = 0; i < S.length; i++) { progress(T[i], S[i][0]); await pause(); await S[i][1](); } setHour(state.hour); resize(); progress(1, '');
 }
 let LP = [], birds, smokes = [], trail;
 let fill; function lampPool() { fill = new THREE.PointLight('#fff1dc', 0, 9, 1.5); scene.add(fill); LP = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffa050, 0, 16, 1.6); scene.add(l); return l; }); }
@@ -85,7 +86,7 @@ const locked = () => document.pointerLockElement === canvas, busy = () => hud.ta
 let faceTo = null;
 function move(dt) {
   if (look.dx || look.dy) { me.yaw -= look.dx; me.pitch = clamp(me.pitch - look.dy, -1.35, 1.35); look.dx = look.dy = 0; faceTo = hud.talk ? faceTo : null; }
-  if (faceTo) { const dx = faceTo.x - me.x, dz = faceTo.z - me.z; let e = Math.atan2(-dx, -dz) - me.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); me.yaw += e * clamp(dt * 4); const wide = H < 760 || W < 760 ? 0.24 : 0.2; me.pitch += (Math.atan2(faceTo.y - me.ey - me.eye, Math.hypot(dx, dz)) - wide - me.pitch) * clamp(dt * 4); if (!hud.talk && Math.abs(e) < 0.02) faceTo = null; }
+  if (faceTo) { const dx = faceTo.x - me.x, dz = faceTo.z - me.z; let e = Math.atan2(-dx, -dz) - me.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); me.yaw += e * clamp(dt * 4); if (H < 480) e -= 0.42; const wide = H < 480 ? -0.02 : H < 760 || W < 760 ? 0.24 : 0.2; me.pitch += (Math.atan2(faceTo.y - me.ey - me.eye, Math.hypot(dx, dz)) - wide - me.pitch) * clamp(dt * 4); if (!hud.talk && Math.abs(e) < 0.02) faceTo = null; }
   let f = 0, s = 0; if (!busy()) { f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - stick.y; s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x; const turn = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0); me.yaw += turn * dt * 1.7 * state.set.sens; }
   const m = Math.hypot(f, s), run = keys.ShiftLeft || keys.ShiftRight || Math.hypot(stick.x, stick.y) > 0.96, sp = (run ? 7.6 : 3.1) * Math.min(1, m); let tx = 0, tz = 0; if (m > 0.02) { const S = Math.sin(me.yaw), C = Math.cos(me.yaw); tx = (-S * f + C * s) / m * sp; tz = (-C * f - S * s) / m * sp; }
   const k = clamp(dt * 9); me.vx += (tx - me.vx) * k; me.vz += (tz - me.vz) * k; const v = Math.hypot(me.vx, me.vz);
@@ -181,16 +182,16 @@ function overlay() {
 }
 
 // ── Loop ──────────────────────────────────────────────────
-let T = 0, prev = 0, frame = 0, orbit = 0;
-function logic(dt) {
+let T = 0, prev = 0, frame = 0, orbit = 0, drawn = 0;
+function logic(dt, real = dt) {
   T += dt; U.uTime.value = T; if (state.set.flow && started) G.setHour(state.hour + dt / 240 > 23.5 ? 5 : state.hour + dt / 240);
   if (started) { move(dt); setCam(T); } else { orbit += dt * (calm ? 0 : 0.035); const a = orbit + 2.45; cam.position.set(230 + Math.cos(a) * 330, 175, 270 + Math.sin(a) * 330); cam.lookAt(300, 85, 350); cam.updateMatrixWorld(); post.fx.uScanO.value.set(300, 85, 350); }
-  for (const p of people) p.update(T, dt, cam.position); world.tick.forEach(f => f(T, dt, cam)); if (frame++ % 4 === 0 || jumping) surroundings(); tickExtras(T); tickFx(dt, T); UI.tickHud(dt);
+  for (const p of people) p.update(T, dt, cam.position); world.tick.forEach(f => f(T, dt, cam)); if (frame++ % 4 === 0 || jumping) surroundings(); tickLods(cam.position, people, jumping || arrive, state.set.q === 'low' ? 1.6 : 1); tickExtras(T); tickFx(real, T); UI.tickHud(dt);
   if (!started) return; target = busy() ? null : aim(); if (scan) { scan.k += dt / (calm ? 0.3 : 0.95); if (scan.k >= 1) { const id = scan.id; scan = null; UI.showCard(id); } } const tg = scan || hud.card || hud.open ? null : target; UI.prompt(tg ? { kind: tg.kind === 'person' ? 'person' : 'thing', text: tg.kind === 'person' ? (tg.id ? `Talk to ${NPC[tg.id].n.replace(/^A (?=Sc)/, 'the ').replace(/^The /, 'the ')}` : 'Greet this Athenian') : ENTRIES[tg.id].n } : null);
   tickGuide(dt, T); ambience(dt, T);
 }
-function draw() { post.fx.uNight.value = sky.night; updateSky(renderer, scene, cam); post.render(scene, cam, sky.sunDir, 1 + 0.2 * me.inside + 0.35 * sky.night); if (started) overlay(); }
-function loop(now) { requestAnimationFrame(loop); const ms = now - prev; prev = now; if (window.G?.hold) return; const dt = Math.min(0.1, ms / 1000 || 0.016); logic(dt); draw(); if (started && !jumping && !arrive && ms < 1000) adapt(ms); }
+function draw() { post.fx.uNight.value = sky.night; renderer.shadowMap.autoUpdate = false; if (drawn++ % 2 === 0 || post.settle === 1) renderer.shadowMap.needsUpdate = true; if (renderer.shadowMap.needsUpdate) updateSky(renderer, scene, cam); post.render(scene, cam, sky.sunDir, 1 + 0.2 * me.inside + 0.35 * sky.night); if (started) overlay(); }
+function loop(now) { requestAnimationFrame(loop); const ms = now - prev; prev = now; if (window.G?.hold) return; const dt = Math.min(0.1, ms / 1000 || 0.016); logic(dt, Math.min(0.5, ms / 1000 || 0.016)); draw(); if (started && !jumping && !arrive && ms < 1000) adapt(ms); }
 
 // ── Input ─────────────────────────────────────────────────
 function input() {
@@ -239,9 +240,9 @@ async function start(data) {
 const devTools = () => ({
   post, world, named, people, scene, cam, renderer, height, me, G, hud, ground, UI, sky, get target() { return target; }, get guide() { return guide; }, get path() { return path; }, state: () => state,
   go() { started = true; document.body.classList.remove('titled'); $('title').hidden = true; $('hud').hidden = false; post.fx.uReveal.value = 9999; setPos({ ...SPAWN, y: undefined }); setCam(0); }, setPos, keys, stick,
-  by(id, d = 2.2) { const q = named[id], s = world.scans.find(s => s.id === id), p = q ? { x: q.x, y: headOf(q).y, z: q.z } : s.p, a = q ? q.mesh.rotation.y : Math.atan2(me.x - p.x, me.z - p.z); setPos({ x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d, y: q ? q.y : p.y - 1, yaw: a }); me.pitch = Math.atan2(p.y - me.y - me.eye, d); },
+  draw, by(id, d = 2.2) { const q = named[id], s = world.scans.find(s => s.id === id), p = q ? { x: q.x, y: headOf(q).y, z: q.z } : s.p, a = q ? q.mesh.rotation.y : Math.atan2(me.x - p.x, me.z - p.z); setPos({ x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d, y: q ? q.y : p.y - 1, yaw: a }); me.pitch = Math.atan2(p.y - me.y - me.eye, d); },
   run(sec, dt = 0.05) { for (let t = 0; t < sec; t += dt) logic(dt); }, frame() { post.settle = 1; draw(); return [renderer.info.render.triangles]; }, begin: () => $('begin').click(),
   meet(id, h, d = 1.7, up = 0, ex) { const p = named[id], a = p.mesh.rotation.y, s = p.scale; this.abs = 1; const r = this.shot(p.x + Math.sin(a) * d, p.y + (p.mode === 'sit' ? 1.2 : 1.55) * s + up, p.z + Math.cos(a) * d, a, -0.1 - up / d, h, ex); this.abs = 0; return r; },
-  shot(x, y, z, yaw, pitch, h, ex) { resize(); post.fx.uReveal.value = 9999; cam.position.set(x, (y < 5 && !this.abs ? height(x, z) : 0) + y, z); cam.rotation.set(pitch, yaw, 0, 'YXZ'); cam.updateMatrixWorld(); setHour(h); world.tick.forEach(f => f(0, 0, cam)); for (const p of people) { p.skip = false; p.update(1, 0.4, cam.position); } surroundings(); me.x = x; me.z = z; tickExtras(3); updateSky(renderer, scene, cam, true); post.settle = 1; post.fx.uNight.value = sky.night; const t = performance.now(); post.render(scene, cam, sky.sunDir, ex || 1); return [performance.now() - t, renderer.info.render.triangles]; },
+  shot(x, y, z, yaw, pitch, h, ex) { resize(); post.fx.uReveal.value = 9999; cam.position.set(x, (y < 5 && !this.abs ? height(x, z) : 0) + y, z); cam.rotation.set(pitch, yaw, 0, 'YXZ'); cam.updateMatrixWorld(); setHour(h); world.tick.forEach(f => f(0, 0, cam)); for (const p of people) { p.skip = false; p.update(1, 0.4, cam.position); } surroundings(); tickLods(cam.position, people, true); me.x = x; me.z = z; tickExtras(3); updateSky(renderer, scene, cam, true); post.settle = 1; post.fx.uNight.value = sky.night; const t = performance.now(); post.render(scene, cam, sky.sunDir, ex || 1); return [performance.now() - t, renderer.info.render.triangles]; },
 });
 const hot = window.claude?.hot; if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
