@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Athens, 416 BCE</title>
+<meta name="claude:search" content="A peaceful first-person walk through a true-scale reconstruction of Athens in the lifetime of Socrates. The visitor wears AR glasses that scan temples, statues, workshops and paintings for history, philosophy and art, and talks with people such as Socrates, Aspasia and Sophocles. It looks like a sunlit 3D city with a glowing glass display over it.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&family=GFS+Didot&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="titled">
+<canvas id="c" tabindex="0" aria-label="View of ancient Athens. Drag to look around, use the W A S D keys to walk."></canvas>
+<canvas id="ov" aria-hidden="true"></canvas>
+
+<div id="hud" hidden>
+  <header id="place"><h2 id="pname"></h2><p id="pmeta"></p></header>
+  <nav id="tools" aria-label="Glasses menu">
+    <button data-open="map"><svg viewBox="0 0 24 24"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4zM9 4v13.5M15 6.5V20"/></svg><span>Map</span></button>
+    <button data-open="walks"><svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></svg><span>Walks</span></button>
+    <button data-open="journal"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4zM5 17a3 3 0 0 1 3-3h11M9 8h6"/></svg><span>Journal</span></button>
+    <button data-open="settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span></button>
+  </nav>
+  <div id="guide" hidden><p><b id="gname"></b><span id="gdist"></span></p><button id="gskip">Skip</button><button id="gstop">End</button></div>
+  <div id="note" role="status" hidden><p id="ntext"></p><button id="nmore">More</button></div>
+  <div id="bubble" role="status" hidden></div>
+  <div id="prompt"><button id="act" hidden><kbd>E</kbd><span id="acttext"></span></button></div>
+  <div id="stick" aria-hidden="true"><i></i></div>
+  <button id="scanbtn" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Scan</span></button>
+</div>
+
+<aside id="card" class="glass" hidden aria-live="polite"></aside>
+<section id="talk" class="glass" hidden aria-live="polite"></section>
+<section id="panel" class="glass" hidden role="dialog" aria-modal="true" aria-labelledby="ptitle"></section>
+
+<main id="title">
+  <div class="tbox">
+    <p class="greek" lang="el">ΑΘΗΝΑΙ</p>
+    <h1>Athens, 416 BCE</h1>
+    <p class="lede">Socrates is about fifty-three. The Parthenon is sixteen years old. The war has paused, and it is a clear spring afternoon. Put on the glasses and walk in.</p>
+    <div id="load"><div class="bar"><i id="bar"></i></div><p id="lstat">Waking the glasses</p></div>
+    <div id="go" hidden><button id="begin" class="primary">Step through</button><p id="keys"></p></div>
+  </div>
+</main>
+<noscript><p class="fail">This journey needs JavaScript and WebGL 2.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
